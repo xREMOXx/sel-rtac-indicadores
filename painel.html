@@ -555,10 +555,11 @@ function togglePend() { showPend = !showPend; render(); }
 function cardTipos(evs) {
   const porTipo = TIPOS.map(t => ({t, n: evs.filter(e => e.tipo === t).length})).filter(x => x.n > 0);
   const total = evs.length || 1;
-  if (!porTipo.length) return "";
+  // Um tipo so (hoje, so religador) daria uma barra de 100%: nao informa nada.
+  if (porTipo.length < 2) return "";
   return `<div class="card">
-    <h2>Composição por classe de equipamento</h2>
-    <p class="hint">Classificação derivada do campo <code>Category</code> do alarme no RTAC.</p>
+    <h2>Aberturas por tipo de equipamento</h2>
+    <p class="hint">Quantas aberturas foram de religador, disjuntor ou chave no período.</p>
     <div class="stack">
       ${porTipo.map(x => `<div class="seg" style="width:${x.n / total * 100}%;background:var(${x.t.cssVar})"
          data-tip="${x.t.nome}" data-tipval="${x.n} aberturas (${Math.round(x.n / total * 100)}%)"></div>`).join("")}
