@@ -1,4 +1,4 @@
-# Indicadores: atuação de equipamentos da rede de distribuição
+# Indicadores: aberturas de equipamentos da rede de distribuição
 
 Painel web que mostra o histórico de aberturas de religadores, disjuntores e
 chaves, lido da API REST do RTAC SEL. Para cada abertura mostra a hora e quanto
@@ -242,7 +242,7 @@ sobe sem logo e sem ícone de aba, e o resto funciona igual.
 PAINEL_TITULO=Aberturas por equipamento
 ```
 
-**Cores.** Ficam no bloco `:root` dentro de `historico_aberturas.py`. Troque os
+**Cores.** Ficam no bloco `:root` dentro de `painel.html`. Troque os
 tokens `--brand`, `--brand-mid`, `--brand-deep` e `--lime` pelas cores da sua
 marca. Não mexa nas `--series-1`, `--series-2` e `--series-3` sem revalidar
 contraste. O motivo está na seção "Por que o código é assim", no fim.
@@ -326,9 +326,12 @@ da sua instalação:
 ```
 C:\PainelAberturas\
     PainelAberturas.exe
+    painel.ps1                 (instalar, parar, iniciar, atualizar)
     .env
+    painel.html                (a página; copie da pasta indicadores)
     nomes_equipamento.json     (se você fez o Passo 6)
     logo.png                   (se você fez o Passo 7)
+    cache.json                 (criado sozinho, último dado lido do RTAC)
     painel_indicadores.log     (criado sozinho, veja o passo 3)
 ```
 
@@ -349,18 +352,20 @@ cadastro exigiria recompilar tudo.
 
 ### 3. Deixar rodando sozinho
 
-O script `instalar_servico.ps1`, nesta mesma pasta do repositório, registra o
-painel como tarefa agendada. Ele sobe no boot, sem janela, sem ninguém logado,
-e reinicia sozinho se cair. Abra o PowerShell **como administrador** e rode:
+O script `painel.ps1`, nesta mesma pasta do repositório, registra o painel
+como tarefa agendada. Ele sobe no boot, sem janela, sem ninguém logado, e
+reinicia sozinho se cair. Copie o `painel.ps1` para a pasta de produção, junto
+do executável, abra o PowerShell **como administrador** nessa pasta e rode:
 
 ```powershell
-.\instalar_servico.ps1
+.\painel.ps1 instalar
 ```
 
-Se a sua pasta de produção estiver em outro lugar, aponte:
+O script usa a pasta onde ele está, se o executável estiver lá. Senão usa
+`C:\PainelAberturas`. Para outra pasta, aponte:
 
 ```powershell
-.\instalar_servico.ps1 -Pasta "D:\Paineis\PainelAberturas"
+.\painel.ps1 instalar -Pasta "D:\Paineis\PainelAberturas"
 ```
 
 Antes de registrar, o script confere se o executável e o `.env` estão lá, e
@@ -376,7 +381,7 @@ tarefa, e Administradores.
 Se você precisa editar o `.env` sem elevação, informe a sua conta:
 
 ```powershell
-.\instalar_servico.ps1 -Mantenedor "DOMINIO\seu.usuario"
+.\painel.ps1 instalar -Mantenedor "DOMINIO\seu.usuario"
 ```
 
 Para conferir como ficou:
@@ -387,18 +392,62 @@ icacls C:\PainelAberturas
 
 `BUILTIN\Usuários` não pode aparecer na lista.
 
-Para controlar depois:
+Para controlar depois, sempre como administrador:
 
 ```powershell
-Stop-ScheduledTask       -TaskName PainelIndicadores   # para agora
-Start-ScheduledTask      -TaskName PainelIndicadores   # sobe de novo
-Disable-ScheduledTask    -TaskName PainelIndicadores   # nao sobe mais no boot
-Unregister-ScheduledTask -TaskName PainelIndicadores -Confirm:$false
+.\painel.ps1 status        # estado da tarefa, porta e fim do log
+.\painel.ps1 parar         # derruba o painel, fica fora do ar
+.\painel.ps1 iniciar       # sobe de novo
+.\painel.ps1 reiniciar     # parar e iniciar, cerca de 1 segundo fora do ar
+.\painel.ps1 atualizar     # troca o exe pelo PainelAberturas.exe.novo e reinicia
+.\painel.ps1 desinstalar   # para e remove a tarefa, os arquivos ficam
 ```
 
 Rodando como tarefa agendada não existe janela de console, então o log é o
 único lugar onde o detalhe de um erro da API aparece. Ele fica em
 `painel_indicadores.log`, dentro da pasta de produção.
+
+---
+
+## Corrigir sem derrubar o serviço
+
+A página, o logo e o cadastro de nomes são lidos do disco **a cada acesso**.
+Corrigir qualquer um deles é editar o arquivo na pasta de produção e apertar
+F5 no navegador. O painel continua no ar o tempo todo.
+
+| O que corrigir | Arquivo | Reinicia? |
+|---|---|---|
+| Tela, cards, gráficos, filtros, textos, cores | `painel.html` | não |
+| Nome de equipamento | `nomes_equipamento.json` | não |
+| Logo | `logo.png` | não |
+| Endereço, usuário ou senha do RTAC | `.env` | sim |
+| Pareamento, coleta, servidor | `historico_aberturas.py`, gerar o `.exe` de novo | sim |
+
+**Antes de editar, guarde uma cópia.** Se a página sair quebrada, copiar a
+cópia de volta resolve no próximo F5. Um `painel.html` quebrado nunca derruba o
+servidor, o erro fica só no navegador. Um `nomes_equipamento.json` inválido
+também não: o painel mostra só os códigos e o log diz o motivo.
+
+Sem `painel.html` na pasta, vale a cópia embutida no `.exe`, que é a versão do
+dia do build.
+
+**Quando precisa reiniciar**, a interrupção é de cerca de 1 segundo. O painel
+grava o último dado lido do RTAC em `cache.json` e, ao subir, mostra esse dado
+na hora, sem esperar a primeira leitura completa do RTAC.
+
+Para trocar o executável, copie o novo para a pasta de produção com o nome
+`PainelAberturas.exe.novo`. Isso pode ser feito com o painel rodando, porque o
+exe em uso fica travado mas o `.novo` não. Depois, na máquina do painel:
+
+```powershell
+.\painel.ps1 atualizar
+```
+
+O exe anterior fica guardado como `PainelAberturas.exe.<data>.bak`.
+
+Depois de mexer no `painel.html` da pasta de produção, traga a mudança de volta
+para o `painel.html` do repositório. Senão o próximo build embute a versão
+antiga e a correção some na primeira máquina sem o arquivo de fora.
 
 ---
 
@@ -425,7 +474,7 @@ Rodando como tarefa agendada não existe janela de console, então o log é o
 py test_pareamento.py
 ```
 
-São 6 checagens da lógica de pareamento entre abertura e fechamento. Todas
+São 8 checagens da lógica de pareamento entre abertura e fechamento. Todas
 precisam passar. Rode depois de qualquer alteração nessa parte do código.
 
 ---

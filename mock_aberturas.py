@@ -92,7 +92,7 @@ def _distubio(rng, ano, mes, dia, duracao_seg, duplicar_alarmed):
     if duracao_seg is None:
         return eventos  # fica aberto: sem Normalized depois
 
-    fim = time.gmtime(time.mktime((ano, mes, dia, hora, minuto, 0, 0, 0, 0)) + duracao_seg)
+    fim = time.localtime(time.mktime((ano, mes, dia, hora, minuto, 0, 0, 0, 0)) + duracao_seg)
     eventos.append({"Timestamp": _ts(*fim[:6]), "EventType": "Normalized", "Message": "FECHADO"})
     if rng.random() < 0.5:
         eventos.append({"Timestamp": _ts(*fim[:5], min(fim[5] + 1, 59)),
@@ -129,9 +129,13 @@ def gerar(ano_final: int) -> dict:
     historicos[cat0] += _distubio(rng, 2024, 1, 1, 600, False)
     historicos[cat0] += _distubio(rng, 2024, 1, 31, 600, False)
     # pendencia real: ultima transicao e Alarmed sem Normalized depois
-    historicos[EQUIPAMENTOS[1][0]].append(
-        {"Timestamp": _ts(ano_final, time.gmtime().tm_mon, 1, 3, 30, 0),
-         "EventType": "Alarmed", "Message": "ABERTO"})
+    # Nada pode vir depois dela: um Normalized posterior do mesmo equipamento
+    # fecharia o par e o caso "pendente" sumiria do mock sem ninguem notar.
+    cat1 = EQUIPAMENTOS[1][0]
+    pendente = _ts(ano_final, time.gmtime().tm_mon, 1, 3, 30, 0)
+    historicos[cat1] = [e for e in historicos[cat1] if e["Timestamp"] < pendente]
+    historicos[cat1].append(
+        {"Timestamp": pendente, "EventType": "Alarmed", "Message": "ABERTO"})
     return historicos
 
 
@@ -178,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
             corpo = json.dumps(ESTADO).encode("utf-8")
             tipo = "application/json"
         else:
-            corpo = h.PAGE.encode("utf-8")
+            corpo = h.montar_pagina().encode("utf-8")
             tipo = "text/html; charset=utf-8"
         self.send_response(200)
         self.send_header("Content-Type", tipo)

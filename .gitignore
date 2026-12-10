@@ -7,3 +7,5 @@ dist/
 .env
 nomes_equipamento.json
 logo.png
+cache.json
+cache.tmp
