@@ -49,7 +49,7 @@ EQUIPAMENTOS = [
     ("RL-17 RELIGADOR", "VirtualTagList1.RL_17"),
     ("CNT-03 RELIGADOR", "VirtualTagList1.CNT_03"),      # sem apelido cadastrado
     ("BC-02 CHAVE VÁCUO", "VirtualTagList1.BC_02"),
-    ("AT TT-2 DISJUNTOR DJ532", "TT2_SEL387E_DNP.BI_00003"),
+    ("AT TT-2 DISJUNTOR DJ-02", "TT2_RELE_DNP.BI_00003"),
     ("CHAVE O'HIGGINS & CIA", "VirtualTagList1.OHIGGINS"),  # apostrofo e &
     ("EQUIPAMENTO SEM CLASSE", "VirtualTagList1.ORFAO"),    # sem RELIGADOR/DISJUNTOR/CHAVE
 ]

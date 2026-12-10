@@ -201,7 +201,7 @@ Ele só existe no projeto de HMI do seu RTAC.
 
    A resposta é um JSON. O campo `Contents` traz o XML do HMI comprimido em
    LZMA *alone* e codificado em base64. Descompacte e procure os
-   `DiagramTitle`. Eles vêm no formato `RL-01 (5009) - NOME DO ALIMENTADOR`.
+   `DiagramTitle`. Eles vêm no formato `RL-01 (0000) - NOME DO ALIMENTADOR`.
 
 3. Monte o arquivo:
 
@@ -223,6 +223,32 @@ eles.
 
 Se você já usa a pasta de produção descrita em "Colocar em produção", copie o
 arquivo pronto para lá também. Cada pasta lê o seu.
+
+---
+
+## Passo 6.1: escolher o que entra no painel
+
+Opcional. Sem este passo, o painel mostra todo o histórico e todos os
+religadores, disjuntores e chaves.
+
+Dois recortes comuns:
+
+* **Ano inicial.** Se o RTAC já ficou sem sincronismo de relógio, o histórico
+  pode ter eventos com data impossível, como o ano 2000.
+* **Equipamentos fora.** Banco de capacitor abre por operação, não por falta.
+  Disjuntor também é manobra: se o seu RTAC não registra como alarme a atuação
+  da proteção, não há como separar a abertura por falta da abertura manual.
+
+```powershell
+Copy-Item painel_config.exemplo.json painel_config.json
+notepad painel_config.json
+```
+
+`ano_inicial` descarta os anos anteriores. `fora_do_painel` é uma expressão
+regular sobre o `Category` do alarme: o que casar fica de fora. O exemplo tira
+`BC-01`, `BC-02` e qualquer disjuntor.
+
+O arquivo é lido a cada acesso: editou, F5, sem reiniciar.
 
 ---
 
@@ -330,6 +356,7 @@ C:\PainelAberturas\
     .env
     painel.html                (a página; copie da pasta indicadores)
     nomes_equipamento.json     (se você fez o Passo 6)
+    painel_config.json         (se você fez o Passo 6.1)
     logo.png                   (se você fez o Passo 7)
     cache.json                 (criado sozinho, último dado lido do RTAC)
     painel_indicadores.log     (criado sozinho, veja o passo 3)
@@ -419,6 +446,7 @@ F5 no navegador. O painel continua no ar o tempo todo.
 |---|---|---|
 | Tela, cards, gráficos, filtros, textos, cores | `painel.html` | não |
 | Nome de equipamento | `nomes_equipamento.json` | não |
+| Ano inicial, equipamentos fora do painel | `painel_config.json` | não |
 | Logo | `logo.png` | não |
 | Endereço, usuário ou senha do RTAC | `.env` | sim |
 | Pareamento, coleta, servidor | `historico_aberturas.py`, gerar o `.exe` de novo | sim |

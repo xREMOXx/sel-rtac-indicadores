@@ -122,7 +122,7 @@ EQUIPMENT_FILTER = "Category=='*RELIGADOR*',Category=='*DISJUNTOR*',Category=='*
 # Apelido operacional de cada equipamento. O Category do alarme e o Comment do
 # dicionario de tags so repetem o codigo ("RL-01 RELIGADOR"); o nome do
 # alimentador so existe no projeto de HMI, nos DiagramTitle do formato
-# "RL-01 (5009) - NOME DO ALIMENTADOR". Extraido de
+# "RL-01 (0000) - NOME DO ALIMENTADOR". Extraido de
 # GET /api/v1/hmi/projects/<SEU_PROJETO_HMI> (JSON com o XML do HMI em LZMA
 # alone dentro do campo Contents, base64); GET /api/v1/hmi/projects lista os
 # nomes de projeto disponiveis no seu RTAC.
@@ -139,14 +139,17 @@ EQUIPMENT_FILTER = "Category=='*RELIGADOR*',Category=='*DISJUNTOR*',Category=='*
 # Lido a cada /data.json (hot reload): editar o arquivo vale no proximo F5.
 # JSON invalido (arquivo salvo pela metade, virgula sobrando) nao derruba nada:
 # o painel mostra so os codigos e o log diz o motivo.
-def _carrega_nomes() -> dict:
-    caminho = _BASE / "nomes_equipamento.json"
+#
+# painel_config.json segue a mesma regra: recorte proprio de cada instalacao
+# (ano inicial, equipamentos fora do painel), lido a cada acesso. Sem ele o
+# painel mostra tudo. Veja painel_config.exemplo.json.
+def _carrega_json(nome: str) -> dict:
     try:
-        return json.loads(caminho.read_text(encoding="utf-8"))
+        return json.loads((_BASE / nome).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
     except (ValueError, OSError) as exc:
-        log.warning("nomes_equipamento.json ignorado: %s", exc)
+        log.warning("%s ignorado: %s", nome, exc)
         return {}
 
 
@@ -272,9 +275,9 @@ def _pair_open_close(historico: list) -> list:
     "Alarmed" repetido enquanto o ponto ja esta aberto e IGNORADO, nao abre um
     par novo. Fisicamente o religador precisa fechar pra poder abrir de novo,
     entao dois "Alarmed" seguidos sem "Normalized" no meio sao o mesmo evento
-    registrado duas vezes, nao duas atuacoes. Caso real: RL-01 em 2026-07-02
-    gravou Alarmed 01:58:18, Alarmed 01:58:20, Normalized 01:58:22, Normalized
-    01:58:23 -- um ciclo de religamento de 4s. Fechar o primeiro "Alarmed" como
+    registrado duas vezes, nao duas atuacoes. Caso visto em campo: um
+    religador gravou Alarmed 01:58:18, Alarmed 01:58:20, Normalized 01:58:22,
+    Normalized 01:58:23 -- um ciclo de religamento de 4s. Fechar o primeiro "Alarmed" como
     orfao inventava uma abertura a mais E uma pendencia de fechamento num
     religador que estava fechado. "Normalized" repetido ja era ignorado pelo
     mesmo motivo (o historico tem 124 Normalized pra 8 Alarmed nesse tag).
@@ -409,7 +412,8 @@ class Handler(BaseHTTPRequestHandler):
                 payload = json.dumps({
                     "anos": state["anos"],
                     "tags": state["tags"],
-                    "nomes": _carrega_nomes(),
+                    "nomes": _carrega_json("nomes_equipamento.json"),
+                    "config": _carrega_json("painel_config.json"),
                     # So o SINAL de falha vai pro cliente, nunca o texto da
                     # excecao: str(exc) de um erro do requests carrega a URL
                     # inteira ("...for url: https://<ip do RTAC>/api/v1/..."),

@@ -312,29 +312,29 @@ const TIPOS = [
   {nome: "Outro",     re: /.?/,         cssVar: "--muted"},
 ];
 
-// Recorte do que entra no painel. Ajustar aqui vale no proximo F5.
-// Antes de 2026 o historico tem carimbo sem sincronismo de relogio (ex.: ano
-// 2000), entao fica de fora. BC-xx sao bancos de capacitor, nao equipamento de
-// protecao da rede: a abertura deles nao e interrupcao.
+// Recorte do que entra no painel. Vem do painel_config.json de cada
+// instalacao, lido pelo servidor a cada acesso (vale no proximo F5):
+//   ano_inicial     "2026" -> anos anteriores ficam de fora (ex.: historico
+//                   com carimbo de relogio sem sincronismo)
+//   fora_do_painel  regex sobre o Category -> equipamentos que nao entram
+//                   (ex.: banco de capacitor, ou disjuntor enquanto o RTAC nao
+//                   registra a atuacao da protecao que confirmaria a falta)
+// Sem o arquivo, entra tudo.
 //
-// Disjuntor e equipamento de manobra: so conta como abertura se a protecao
-// atuou. Hoje o RTAC nao tem alarme configurado para os pontos de atuacao dos
-// reles (ex.: TT1_SEL387E_DNP.BI_00001 "RELE 5051 FASE A"), entao a API nao
-// tem historico de trip e nenhuma abertura de DJ pode ser confirmada. Ficam
-// todos de fora ate esses alarmes existirem e o pareamento DJ x trip entrar.
-const ANO_INICIAL = "2026";
-const FORA_DO_PAINEL = /^BC-\d|DISJUNTOR/i;
-
 // Poda DATA.anos na origem: anos, meses, cards e graficos leem dele ou do
 // EVENTS, entao podar aqui deixa tudo coerente. Mes e ano vazios somem.
-function recortar(anos) {
+function recortar(anos, cfg) {
+  const anoInicial = String(cfg.ano_inicial || "");
+  let fora = null;
+  try { if (cfg.fora_do_painel) fora = new RegExp(cfg.fora_do_painel, "i"); }
+  catch (e) { console.warn("painel_config.json: fora_do_painel invalido, ignorado", e); }
   const out = {};
   for (const [ano, anoNode] of Object.entries(anos)) {
-    if (ano < ANO_INICIAL) continue;
+    if (ano < anoInicial) continue;
     const meses = {};
     for (const [mes, mesNode] of Object.entries(anoNode.meses)) {
       const eqs = Object.fromEntries(Object.entries(mesNode.equipamentos)
-        .filter(([cat]) => !FORA_DO_PAINEL.test(cat)));
+        .filter(([cat]) => !(fora && fora.test(cat))));
       if (Object.keys(eqs).length) meses[mes] = {...mesNode, equipamentos: eqs};
     }
     if (Object.keys(meses).length) out[ano] = {...anoNode, meses};
@@ -397,8 +397,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c =>
 
 function tipoDe(categoria) { return TIPOS.find(t => t.re.test(categoria)) || TIPOS[TIPOS.length - 1]; }
 
-// "RL-01 RELIGADOR" -> codigo RL-01 | "AT TT-2 DISJUNTOR DJ532" -> codigo
-// "AT TT-2", complemento "DJ532".
+// "RL-01 RELIGADOR" -> codigo RL-01 | "AT TT-2 DISJUNTOR DJ-02" -> codigo
+// "AT TT-2", complemento "DJ-02".
 //
 // O apelido SO vem do NOMES_EQUIPAMENTO. O complemento do Category nao serve
 // de nome: em "BC-02 CHAVE VACUO" o "VACUO" e o tipo construtivo da chave, nao
@@ -499,7 +499,7 @@ async function tick() {
     const r = await fetch("/data.json", {cache: "no-store"});
     DATA = await r.json();
   } catch (e) { return; }
-  DATA.anos = recortar(DATA.anos || {});
+  DATA.anos = recortar(DATA.anos || {}, DATA.config || {});
   EVENTS_TODOS = flatten(DATA.anos);
   aplicaEscopo();
   render();

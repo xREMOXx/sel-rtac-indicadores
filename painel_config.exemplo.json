@@ -1,0 +1,14 @@
+{
+  "_comentario": [
+    "Copie para painel_config.json e ajuste para a SUA instalacao. Opcional:",
+    "sem o arquivo, o painel mostra todo o historico e todos os equipamentos.",
+    "Lido a cada acesso: editar vale no proximo F5, sem reiniciar.",
+    "ano_inicial: anos anteriores ficam de fora (ex.: carimbo de relogio sem",
+    "sincronismo, como eventos datados de 2000).",
+    "fora_do_painel: expressao regular sobre o Category do alarme; o que casar",
+    "nao entra no painel. O exemplo tira bancos de capacitor (BC-01, BC-02...)",
+    "e disjuntores, para quem nao registra no RTAC a atuacao da protecao."
+  ],
+  "ano_inicial": "2026",
+  "fora_do_painel": "^BC-\\d|DISJUNTOR"
+}
