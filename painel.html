@@ -121,6 +121,14 @@ __FAVICON__
   .crumbs a:hover { text-decoration: underline; }
   .crumbs .sep { color: var(--muted); }
   .crumbs .here { font-weight: 600; color: var(--text-primary); }
+  .escopo { margin-left: auto; display: inline-flex; border: 1px solid var(--border); border-radius: 999px;
+            background: var(--surface-1); padding: 2px; gap: 2px; }
+  .escopo button { border: none; background: transparent; color: var(--text-secondary); font: inherit;
+                   font-size: 12px; padding: 5px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+  .escopo button b { font-variant-numeric: tabular-nums; margin-left: 4px; }
+  .escopo button.on { background: var(--brand-mid); color: #fff; }
+  .escopo button:focus-visible { outline: 2px solid var(--brand-mid); outline-offset: 1px; }
+  @media (max-width: 640px) { .escopo { margin-left: 0; } }
   .back { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; padding: 5px 12px 5px 9px;
           border: 1px solid var(--border); border-radius: 999px; background: var(--surface-1);
           color: var(--link); font-size: 13px; font-weight: 550; cursor: pointer; font-family: inherit; }
@@ -344,6 +352,20 @@ let showPend = false;  // lista de pendentes de fechamento aberta
 // restabelecimento. Fica de fora do go() de proposito: quem escolheu TMR
 // continua vendo TMR ao descer pra ano, mes e dia.
 let metric = "qtd";
+// O que conta como abertura no painel inteiro. "interrup" = interrupcao de
+// 3 min ou mais (o corte de longa duracao do PRODIST, Modulo 8) mais as ainda
+// abertas; "todas" inclui religamento e momentanea (< 3 min). Em 2026, 90 das
+// ~200 aberturas foram religamento de segundos: misturadas, inflavam a
+// contagem e escondiam as faltas de verdade.
+const MIN_INTERRUPCAO_SEG = 180;
+let escopo = "interrup";
+let EVENTS_TODOS = [];
+const ehInterrupcao = e => e.duracao_seg == null || e.duracao_seg >= MIN_INTERRUPCAO_SEG;
+const rotuloEscopo = n => escopo === "interrup" ? (n === 1 ? "interrupção" : "interrupções")
+                                               : (n === 1 ? "abertura" : "aberturas");
+function aplicaEscopo() {
+  EVENTS = escopo === "interrup" ? EVENTS_TODOS.filter(ehInterrupcao) : EVENTS_TODOS;
+}
 
 // O drill-down vive no hash da URL, entao o botao Voltar do navegador, o
 // Alt+Seta e o F5 funcionam sem estado paralelo pra sincronizar.
@@ -426,8 +448,14 @@ function fmtCurto(seg) {
 }
 
 // Media so das ocorrencias ja fechadas; null quando nenhuma fechou.
+// Teto de 3 dias para media e acumulado: aberturas de semanas ou meses
+// (manobra, manutencao, ponto normalmente aberto) nao sao restabelecimento de
+// falta, e 4 delas levavam a media de 26 min para 2 dias.
+const LIMITE_ACUM_SEG = 3 * 86400;
+const conta = d => d != null && d <= LIMITE_ACUM_SEG;
+
 function mediaDe(evs) {
-  const d = evs.map(e => e.duracao_seg).filter(x => x != null);
+  const d = evs.map(e => e.duracao_seg).filter(conta);
   return d.length ? Math.round(d.reduce((a, b) => a + b, 0) / d.length) : null;
 }
 
@@ -472,7 +500,8 @@ async function tick() {
     DATA = await r.json();
   } catch (e) { return; }
   DATA.anos = recortar(DATA.anos || {});
-  EVENTS = flatten(DATA.anos);
+  EVENTS_TODOS = flatten(DATA.anos);
+  aplicaEscopo();
   render();
 }
 
@@ -489,11 +518,9 @@ function bars(items, {clickable, colorOf, curto} = {}) {
     </div>`).join("");
 }
 
-const LIMITE_ACUM_SEG = 3 * 86400;  // teto do card "Tempo acumulado em aberto"
-
 function cardKPIs(evs) {
   const abertos = evs.filter(e => e.fechamento == null).length;
-  const duracoes = evs.map(e => e.duracao_seg).filter(d => d != null);
+  const duracoes = evs.map(e => e.duracao_seg).filter(conta);
   const media = mediaDe(evs);
   const acao = m => `<span class="k-acao">${metric === m ? "Exibido nos gráficos" : "Ver nos gráficos"}</span>`;
   // Tempo acumulado em aberto. Na visao inicial o escopo e o ANO VIGENTE, nao
@@ -503,16 +530,16 @@ function cardKPIs(evs) {
   // So entra abertura que fechou em ate 3 dias: aberturas de meses (manobra,
   // manutencao, ponto normalmente aberto) inflavam a soma alem do ano inteiro.
   const evsAcum = (path.length === 0 ? EVENTS.filter(e => e.ano === anoVigente) : evs)
-    .filter(e => e.duracao_seg != null && e.duracao_seg <= LIMITE_ACUM_SEG);
+    .filter(e => conta(e.duracao_seg));
   const escopoAcum = path.length === 0 ? `ano em curso (${anoVigente})`
     : path.length === 1 ? `ano de ${path[0]}` : `${mesFrase(path[1])} de ${path[0]}`;
   const acumulado = evsAcum.reduce((soma, e) => soma + (e.duracao_seg || 0), 0);
 
   const tiles = [
-    {label: "Aberturas registradas", value: evs.length, foot: path.length === 0 ? "todo o histórico disponível" :
+    {label: escopo === "interrup" ? "Interrupções de 3 min ou mais" : "Aberturas registradas", value: evs.length, foot: path.length === 0 ? (escopo === "interrup" ? "religamentos e momentâneas fora" : "inclui religamentos e momentâneas") :
       path.length === 1 ? `ano de ${path[0]}` : `${mesFrase(path[1])} de ${path[0]}`, metric: "qtd"},
     {label: "Tempo médio de restabelecimento", value: media == null ? "--" : fmtDuracao(media),
-     foot: `apurado sobre ${duracoes.length} de ${evs.length} aberturas`, metric: "tmr"},
+     foot: `apurado sobre ${duracoes.length} de ${evs.length} ${rotuloEscopo(evs.length)}, as fechadas em até 3 dias`, metric: "tmr"},
     {label: "Tempo acumulado em aberto", value: acumulado ? fmtDuracao(acumulado) : "--",
      foot: `${escopoAcum}, somando ${evsAcum.length} abertura${evsAcum.length === 1 ? "" : "s"} fechada${evsAcum.length === 1 ? "" : "s"} em até 3 dias`},
     {label: "Pendentes de fechamento", value: abertos, alert: abertos > 0,
@@ -731,6 +758,8 @@ document.addEventListener("click", ev => {
   if (ev.target.closest("[data-pend]")) togglePend();
   const med = ev.target.closest("[data-metric]");
   if (med && med.dataset.metric !== metric) { metric = med.dataset.metric; render(); }
+  const esc_ = ev.target.closest("[data-escopo]");
+  if (esc_ && esc_.dataset.escopo !== escopo) { escopo = esc_.dataset.escopo; aplicaEscopo(); render(); }
 });
 
 function toggle(nome) {
@@ -743,6 +772,19 @@ function toggle(nome) {
 // Marca um card com a ordem (tela estreita) e, se for o caso, como o que cresce.
 function pos(html, ordem, cresce) {
   return html.replace('<div class="card', `<div style="order:${ordem}" class="card${cresce ? " grow" : ""}`);
+}
+
+function seletorEscopo() {
+  const noPeriodo = evs => path.length === 0 ? evs : path.length === 1
+    ? evs.filter(e => e.ano === path[0]) : evs.filter(e => e.mes === path[1]);
+  const todas = noPeriodo(EVENTS_TODOS);
+  const nInt = todas.filter(ehInterrupcao).length;
+  const b = (v, txt, tip) => `<button class="${escopo === v ? "on" : ""}" data-escopo="${v}"
+      aria-pressed="${escopo === v}" title="${tip}">${txt}</button>`;
+  return `<div class="escopo">
+    ${b("interrup", `Interrupções de 3 min ou mais <b>${nInt}</b>`, "Faltas que duraram 3 minutos ou mais, e as ainda abertas")}
+    ${b("todas", `Todas as aberturas <b>${todas.length}</b>`, `Inclui ${todas.length - nInt} religamentos e aberturas momentâneas, abaixo de 3 minutos`)}
+  </div>`;
 }
 
 function render() {
@@ -769,7 +811,7 @@ function render() {
   if (path.length === 2) crumbs.push(`<span class="here">${mesLabel(path[1])}</span>`);
   document.getElementById("crumbs").innerHTML =
     (path.length ? '<button class="back" onclick="history.back()"><span class="arrow">&larr;</span>Voltar</button>' : "")
-    + crumbs.join('<span class="sep">&rsaquo;</span>');
+    + crumbs.join('<span class="sep">&rsaquo;</span>') + seletorEscopo();
 
   const evs = scoped();
   document.getElementById("kpis").innerHTML = cardKPIs(evs);
